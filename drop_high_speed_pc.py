@@ -101,7 +101,7 @@ def read_java_utf(sock_file):
 class DropHighSpeedPC(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("Drop High Speed — PC Edition v3.3 (Zero-Firewall)")
+        self.title("Drop High Speed — PC Edition v3.4 (Zero-Firewall)")
         self.geometry("880x620")
         self.configure(fg_color="#05080F")
 
@@ -298,6 +298,12 @@ class DropHighSpeedPC(ctk.CTk):
 
     def refresh_qr(self):
         ip = get_local_ip()
+        if ip.startswith("127.") or ip == "0.0.0.0":
+            self.qr_canvas.delete("all")
+            self.qr_canvas.create_text(95, 85, text="Connect PC Wi-Fi\nto Phone Hotspot\nfirst!", fill="#CC0000", font=("Segoe UI", 11, "bold"), justify="center")
+            self.lbl_recv_status.configure(text="⚠️ PC Wi-Fi Disconnected — Connect to Phone Hotspot")
+            self.after(2500, self.refresh_qr)
+            return
         payload = f"DROPHS://{ip}:{TCP_PORT}"
         if payload != self.last_qr_payload:
             self.last_qr_payload = payload
