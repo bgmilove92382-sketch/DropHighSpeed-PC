@@ -41,6 +41,18 @@ def get_local_ip():
         return "127.0.0.1"
 
 
+def format_size(size_bytes):
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    kb = size_bytes / 1024.0
+    if kb < 1024:
+        return f"{kb:.1f} KB"
+    mb = kb / 1024.0
+    if mb < 1024:
+        return f"{mb:.2f} MB"
+    return f"{mb / 1024.0:.2f} GB"
+
+
 def get_device_name():
     return f"{socket.gethostname()} (PC)"
 
@@ -72,14 +84,14 @@ def read_java_utf(sock_file):
 class DropHighSpeedPC(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("Drop High Speed — PC Edition")
-        self.geometry("760x560")
+        self.title("Drop High Speed — PC Edition v3.0")
+        self.geometry("880x620")
         self.configure(fg_color="#05080F")
 
         self.running = True
         self.selected_files = []
-        self.target_ip = None
-        self.target_name = None
+        self.paired_mobile_ip = None
+        self.paired_mobile_name = None
 
         ensure_firewall_rules()
         self.build_ui()
@@ -88,18 +100,18 @@ class DropHighSpeedPC(ctk.CTk):
         threading.Thread(target=self.start_udp_listener, daemon=True).start()
 
     def build_ui(self):
-        header = ctk.CTkFrame(self, fg_color="#0044CC", corner_radius=0, height=64)
+        header = ctk.CTkFrame(self, fg_color="#0044CC", corner_radius=0, height=60)
         header.pack(fill="x")
         ctk.CTkLabel(
             header,
             text="⚡ Drop High Speed — PC Edition",
-            font=("Segoe UI", 20, "bold"),
+            font=("Segoe UI", 19, "bold"),
             text_color="#FFFFFF",
-        ).pack(side="left", padx=20, pady=16)
+        ).pack(side="left", padx=20, pady=14)
 
         self.lbl_net_badge = ctk.CTkLabel(
             header,
-            text=f"📡 {get_device_name()} • Ready",
+            text=f"📡 {get_device_name()} • Waiting for Mobile Scan",
             font=("Segoe UI", 12, "bold"),
             text_color="#00E5FF",
             fg_color="#0A192F",
@@ -110,105 +122,162 @@ class DropHighSpeedPC(ctk.CTk):
         self.lbl_net_badge.pack(side="right", padx=20)
 
         body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=20, pady=18)
+        body.pack(fill="both", expand=True, padx=18, pady=14)
         body.grid_columnconfigure(0, weight=1)
         body.grid_columnconfigure(1, weight=1)
         body.grid_rowconfigure(0, weight=1)
 
+        # LEFT CARD: Scan QR to Pair (Two-Way Link) & Receive on PC
         left_card = ctk.CTkFrame(body, fg_color="#11161F", corner_radius=18, border_width=1, border_color="#1E293B")
-        left_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+        left_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
 
-        ctk.CTkLabel(left_card, text="⬇ Receive on PC", font=("Segoe UI", 18, "bold"), text_color="#FFFFFF").pack(pady=(16, 4))
-        ctk.CTkLabel(left_card, text="Scan QR on Mobile or tap PC in Radar", font=("Segoe UI", 12), text_color="#94A3B8").pack()
+        ctk.CTkLabel(left_card, text="🔗 Pair & Receive on PC", font=("Segoe UI", 18, "bold"), text_color="#FFFFFF").pack(pady=(14, 2))
+        ctk.CTkLabel(left_card, text="Scan this QR from Mobile once to connect both ways", font=("Segoe UI", 11), text_color="#94A3B8").pack()
 
         self.qr_label = ctk.CTkLabel(left_card, text="")
-        self.qr_label.pack(pady=14)
+        self.qr_label.pack(pady=12)
         self.refresh_qr()
 
-        self.lbl_recv_status = ctk.CTkLabel(left_card, text="Waiting for mobile sender...", font=("Segoe UI", 13, "bold"), text_color="#00E5FF")
+        self.lbl_recv_status = ctk.CTkLabel(left_card, text="Ready • Scan QR from Mobile camera", font=("Segoe UI", 13, "bold"), text_color="#00E5FF")
         self.lbl_recv_status.pack(pady=(4, 6))
 
-        self.prog_recv = ctk.CTkProgressBar(left_card, width=280, progress_color="#00E5FF")
+        self.prog_recv = ctk.CTkProgressBar(left_card, width=300, progress_color="#00E5FF")
         self.prog_recv.set(0)
         self.prog_recv.pack(pady=4)
 
-        self.lbl_recv_speed = ctk.CTkLabel(left_card, text="Saved to: Downloads\\DropHighSpeed", font=("Segoe UI", 11), text_color="#94A3B8")
-        self.lbl_recv_speed.pack(pady=(4, 12))
+        self.lbl_recv_speed = ctk.CTkLabel(left_card, text="Saved in: Downloads\\DropHighSpeed", font=("Segoe UI", 11), text_color="#94A3B8")
+        self.lbl_recv_speed.pack(pady=(4, 10))
 
         ctk.CTkButton(
             left_card,
-            text="📂 Open Downloads Folder",
+            text="📂 Open Received Files Folder",
+            height=38,
             fg_color="#0E2942",
             border_width=1,
             border_color="#00E5FF",
             text_color="#00E5FF",
             hover_color="#163B5C",
+            font=("Segoe UI", 12, "bold"),
             command=lambda: os.startfile(SAVE_DIR),
-        ).pack(pady=(0, 14))
+        ).pack(pady=(4, 14))
 
+        # RIGHT CARD: Send to Paired Mobile (No Webcam Needed!)
         right_card = ctk.CTkFrame(body, fg_color="#11161F", corner_radius=18, border_width=1, border_color="#1E293B")
-        right_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        right_card.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
-        ctk.CTkLabel(right_card, text="➤ Send to Mobile", font=("Segoe UI", 18, "bold"), text_color="#FFFFFF").pack(pady=(16, 4))
-        ctk.CTkLabel(right_card, text="Open RECEIVE on Mobile first", font=("Segoe UI", 12), text_color="#94A3B8").pack()
-
-        self.lbl_selected_files = ctk.CTkLabel(right_card, text="0 file(s) selected", font=("Segoe UI", 13, "bold"), text_color="#00E5FF")
-        self.lbl_selected_files.pack(pady=(14, 8))
+        ctk.CTkLabel(right_card, text="➤ Send to Mobile", font=("Segoe UI", 18, "bold"), text_color="#FFFFFF").pack(pady=(14, 2))
 
         btn_row = ctk.CTkFrame(right_card, fg_color="transparent")
-        btn_row.pack(pady=4)
+        btn_row.pack(pady=(8, 4))
 
         ctk.CTkButton(
             btn_row,
-            text="➕ Select Files",
-            width=135,
-            height=38,
+            text="➕ Add Files",
+            width=125,
+            height=34,
             fg_color="#0066FF",
             hover_color="#0052CC",
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 12, "bold"),
             command=self.pick_files,
-        ).pack(side="left", padx=5)
+        ).pack(side="left", padx=4)
 
         ctk.CTkButton(
             btn_row,
-            text="📁 Select Folder",
-            width=135,
-            height=38,
+            text="📁 Add Folder",
+            width=125,
+            height=34,
             fg_color="#0E2942",
             border_width=1,
             border_color="#00E5FF",
             text_color="#00E5FF",
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 12, "bold"),
             command=self.pick_folder,
-        ).pack(side="left", padx=5)
+        ).pack(side="left", padx=4)
 
+        ctk.CTkButton(
+            btn_row,
+            text="🗑 Clear",
+            width=75,
+            height=34,
+            fg_color="#1E293B",
+            text_color="#FFFFFF",
+            font=("Segoe UI", 12),
+            command=self.clear_files,
+        ).pack(side="left", padx=4)
+
+        self.lbl_selected_files = ctk.CTkLabel(right_card, text="Selected Files (0):", font=("Segoe UI", 12, "bold"), text_color="#00E5FF")
+        self.lbl_selected_files.pack(anchor="w", padx=18, pady=(6, 2))
+
+        # Scrollable Selected Files List (Shows exact filenames, sizes & remove button)
+        self.files_scroll = ctk.CTkScrollableFrame(right_card, height=145, fg_color="#0A101D", corner_radius=10)
+        self.files_scroll.pack(fill="x", padx=16, pady=(0, 8))
+
+        # Paired Mobile Status & Send Button
         radar_box = ctk.CTkFrame(right_card, fg_color="#0A101D", corner_radius=12)
-        radar_box.pack(fill="x", padx=16, pady=14)
+        radar_box.pack(fill="x", padx=16, pady=6)
 
-        self.lbl_radar = ctk.CTkLabel(radar_box, text="🔍 Scanning for Mobile Receiver...", font=("Segoe UI", 12), text_color="#94A3B8")
-        self.lbl_radar.pack(pady=(8, 4))
+        self.lbl_radar = ctk.CTkLabel(radar_box, text="🔍 Waiting for Mobile to scan QR or open app...", font=("Segoe UI", 11), text_color="#94A3B8")
+        self.lbl_radar.pack(pady=(6, 4))
 
         self.btn_send_to_mobile = ctk.CTkButton(
             radar_box,
-            text="SEND TO MOBILE",
-            height=42,
+            text="➤ SEND TO MOBILE",
+            height=40,
             fg_color="#00B4FF",
             text_color="#000000",
             font=("Segoe UI", 13, "bold"),
             state="disabled",
             command=self.trigger_send,
         )
-        self.btn_send_to_mobile.pack(fill="x", padx=12, pady=(4, 10))
+        self.btn_send_to_mobile.pack(fill="x", padx=12, pady=(2, 8))
 
         self.lbl_send_status = ctk.CTkLabel(right_card, text="Ready to transfer", font=("Segoe UI", 12, "bold"), text_color="#FFFFFF")
-        self.lbl_send_status.pack(pady=(6, 4))
+        self.lbl_send_status.pack(pady=(4, 2))
 
-        self.prog_send = ctk.CTkProgressBar(right_card, width=280, progress_color="#00E5FF")
+        self.prog_send = ctk.CTkProgressBar(right_card, width=320, progress_color="#00E5FF")
         self.prog_send.set(0)
         self.prog_send.pack(pady=4)
 
-        self.lbl_send_speed = ctk.CTkLabel(right_card, text="0.00 MB/s", font=("Segoe UI", 13, "bold"), text_color="#00E5FF")
-        self.lbl_send_speed.pack(pady=(4, 12))
+        self.lbl_send_speed = ctk.CTkLabel(right_card, text="0.00 MB/s", font=("Segoe UI", 12, "bold"), text_color="#00E5FF")
+        self.lbl_send_speed.pack(pady=(2, 10))
+
+    def render_selected_files(self):
+        for widget in self.files_scroll.winfo_children():
+            widget.destroy()
+
+        total_bytes = sum(os.path.getsize(p) for p in self.selected_files if os.path.exists(p))
+        self.lbl_selected_files.configure(text=f"Selected Files ({len(self.selected_files)} • {format_size(total_bytes)}):")
+
+        if not self.selected_files:
+            ctk.CTkLabel(self.files_scroll, text="No files selected yet. Click '+ Add Files' above.", text_color="#64748B", font=("Segoe UI", 11)).pack(pady=22)
+            return
+
+        for idx, path in enumerate(self.selected_files):
+            row = ctk.CTkFrame(self.files_scroll, fg_color="#11161F", corner_radius=8)
+            row.pack(fill="x", pady=2, padx=2)
+            fname = os.path.basename(path)
+            fsize = format_size(os.path.getsize(path)) if os.path.exists(path) else "0 B"
+            ctk.CTkLabel(row, text=f"📄 {fname}", font=("Segoe UI", 11, "bold"), text_color="#FFFFFF", anchor="w").pack(side="left", padx=8, pady=4, fill="x", expand=True)
+            ctk.CTkLabel(row, text=fsize, font=("Segoe UI", 10), text_color="#00E5FF").pack(side="left", padx=6)
+            ctk.CTkButton(
+                row,
+                text="✕",
+                width=24,
+                height=22,
+                fg_color="transparent",
+                text_color="#FF5555",
+                hover_color="#2A1215",
+                command=lambda i=idx: self.remove_file(i),
+            ).pack(side="right", padx=4)
+
+    def remove_file(self, index):
+        if 0 <= index < len(self.selected_files):
+            self.selected_files.pop(index)
+            self.render_selected_files()
+
+    def clear_files(self):
+        self.selected_files.clear()
+        self.render_selected_files()
 
     def refresh_qr(self):
         ip = get_local_ip()
@@ -221,18 +290,30 @@ class DropHighSpeedPC(ctk.CTk):
     def pick_files(self):
         paths = filedialog.askopenfilenames(title="Select Files to Send to Mobile")
         if paths:
-            self.selected_files.extend(paths)
-            self.lbl_selected_files.configure(text=f"{len(self.selected_files)} file(s) ready")
+            for p in paths:
+                if p not in self.selected_files:
+                    self.selected_files.append(p)
+            self.render_selected_files()
 
     def pick_folder(self):
         folder = filedialog.askdirectory(title="Select Folder to Send to Mobile")
         if folder:
-            count = 0
             for root, _, files in os.walk(folder):
                 for f in files:
-                    self.selected_files.append(os.path.join(root, f))
-                    count += 1
-            self.lbl_selected_files.configure(text=f"{len(self.selected_files)} file(s) ready (+{count} from folder)")
+                    full = os.path.join(root, f)
+                    if full not in self.selected_files:
+                        self.selected_files.append(full)
+            self.render_selected_files()
+
+    def register_paired_mobile(self, mobile_ip, mobile_name):
+        self.paired_mobile_ip = mobile_ip
+        self.paired_mobile_name = mobile_name
+        self.after(0, lambda n=mobile_name: self.on_mobile_paired_ui(n))
+
+    def on_mobile_paired_ui(self, name):
+        self.lbl_net_badge.configure(text=f"🔗 Paired with {name}")
+        self.lbl_radar.configure(text=f"✅ Connected Two-Way with: {name}", text_color="#00E5FF")
+        self.btn_send_to_mobile.configure(text=f"➤ SEND TO {name.upper()}", state="normal")
 
     def start_udp_beacon(self):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -264,28 +345,19 @@ class DropHighSpeedPC(ctk.CTk):
                 if msg.startswith("DROPHS|"):
                     parts = msg.split("|")
                     if len(parts) >= 2:
-                        dev_name = parts[1]
-                        self.target_ip = sender_ip
-                        self.target_name = dev_name
-                        self.after(0, lambda n=dev_name: self.on_mobile_found(n))
+                        self.register_paired_mobile(sender_ip, parts[1])
             except Exception:
                 pass
 
-    def on_mobile_found(self, name):
-        self.lbl_radar.configure(text=f"✅ Found Mobile: {name}", text_color="#00E5FF")
-        self.btn_send_to_mobile.configure(text=f"➤ SEND TO {name.upper()}", state="normal")
-
     def trigger_send(self):
         if not self.selected_files:
-            messagebox.showwarning("No Files", "Select files or a folder first!")
+            messagebox.showwarning("No Files", "Click '+ Add Files' first!")
             return
-        if not self.target_ip:
-            messagebox.showwarning("No Device", "Open RECEIVE on your mobile first!")
+        if not self.paired_mobile_ip:
+            messagebox.showwarning("Not Paired", "Scan PC's QR code from your Mobile first!")
             return
         files_to_send = list(self.selected_files)
-        self.selected_files.clear()
-        self.lbl_selected_files.configure(text="Sending batch...")
-        threading.Thread(target=self.send_worker, args=(self.target_ip, files_to_send), daemon=True).start()
+        threading.Thread(target=self.send_worker, args=(self.paired_mobile_ip, files_to_send), daemon=True).start()
 
     def send_worker(self, target_ip, file_paths):
         sock = None
@@ -351,7 +423,8 @@ class DropHighSpeedPC(ctk.CTk):
     def finish_send_ui(self, total):
         self.prog_send.set(1.0)
         self.lbl_send_status.configure(text=f"✅ Sent {total} file(s) to Mobile!")
-        self.lbl_selected_files.configure(text="0 file(s) selected • Ready for more")
+        self.selected_files.clear()
+        self.render_selected_files()
 
     def start_receiver_server(self):
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -361,7 +434,8 @@ class DropHighSpeedPC(ctk.CTk):
 
         while self.running:
             try:
-                client, _ = srv.accept()
+                client, addr = srv.accept()
+                client_ip = addr[0]
                 client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 in_stream = client.makefile("rb", buffering=BUFFER_SIZE)
                 out_stream = client.makefile("wb")
@@ -371,6 +445,20 @@ class DropHighSpeedPC(ctk.CTk):
                     client.close()
                     continue
                 total_files = struct.unpack(">I", raw_total)[0]
+
+                # If total_files == 0, this is a Two-Way QR Pair Handshake packet!
+                if total_files == 0:
+                    mobile_name = read_java_utf(in_stream)
+                    if not mobile_name:
+                        mobile_name = "Mobile Device"
+                    self.register_paired_mobile(client_ip, mobile_name)
+                    out_stream.write(b"\x01")
+                    out_stream.flush()
+                    client.close()
+                    continue
+
+                if not self.paired_mobile_ip:
+                    self.register_paired_mobile(client_ip, "Connected Mobile")
 
                 for idx in range(1, total_files + 1):
                     fname = read_java_utf(in_stream)
@@ -419,4 +507,5 @@ class DropHighSpeedPC(ctk.CTk):
 
 if __name__ == "__main__":
     app = DropHighSpeedPC()
+    app.render_selected_files()
     app.mainloop()
