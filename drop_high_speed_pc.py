@@ -31,6 +31,22 @@ def ensure_firewall_rules():
         pass
 
 
+
+def get_gateway_ip():
+    try:
+        out = subprocess.check_output("ipconfig", shell=True, text=True, errors="ignore")
+        for line in out.splitlines():
+            if "Default Gateway" in line and ":" in line:
+                gw = line.split(":")[-1].strip()
+                if gw and "." in gw and not gw.startswith("0."):
+                    return gw
+    except Exception:
+        pass
+    ip = get_local_ip()
+    if ip.startswith("192.168."):
+        return ip.rsplit(".", 1)[0] + ".1"
+    return None
+
 def get_local_ip():
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -85,7 +101,7 @@ def read_java_utf(sock_file):
 class DropHighSpeedPC(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("Drop High Speed — PC Edition v3.1")
+        self.title("Drop High Speed — PC Edition v3.2 (Zero-Firewall)")
         self.geometry("880x620")
         self.configure(fg_color="#05080F")
 
@@ -100,6 +116,7 @@ class DropHighSpeedPC(ctk.CTk):
         threading.Thread(target=self.start_receiver_server, daemon=True).start()
         threading.Thread(target=self.start_udp_beacon, daemon=True).start()
         threading.Thread(target=self.start_udp_listener, daemon=True).start()
+        threading.Thread(target=self.start_gateway_auto_probe, daemon=True).start()
 
     def build_ui(self):
         header = ctk.CTkFrame(self, fg_color="#0044CC", corner_radius=0, height=60)
