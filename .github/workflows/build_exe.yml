@@ -16,10 +16,10 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: |
-          pip install customtkinter qrcode[pil] pillow pyinstaller
+          pip install customtkinter qrcode pyinstaller
       - name: Build Standalone EXE
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name "DropHighSpeed_PC" --collect-all customtkinter drop_high_speed_pc.py
+          pyinstaller --noconfirm --onefile --windowed --name "DropHighSpeed_PC" --collect-all customtkinter --exclude-module PIL --exclude-module Pillow drop_high_speed_pc.py
       - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:

@@ -4,6 +4,7 @@ import struct
 import subprocess
 import threading
 import time
+import tkinter as tk
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 import qrcode
@@ -84,7 +85,7 @@ def read_java_utf(sock_file):
 class DropHighSpeedPC(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("Drop High Speed — PC Edition v3.0")
+        self.title("Drop High Speed — PC Edition v3.1")
         self.geometry("880x620")
         self.configure(fg_color="#05080F")
 
@@ -92,6 +93,7 @@ class DropHighSpeedPC(ctk.CTk):
         self.selected_files = []
         self.paired_mobile_ip = None
         self.paired_mobile_name = None
+        self.last_qr_payload = ""
 
         ensure_firewall_rules()
         self.build_ui()
@@ -127,15 +129,16 @@ class DropHighSpeedPC(ctk.CTk):
         body.grid_columnconfigure(1, weight=1)
         body.grid_rowconfigure(0, weight=1)
 
-        # LEFT CARD: Scan QR to Pair (Two-Way Link) & Receive on PC
         left_card = ctk.CTkFrame(body, fg_color="#11161F", corner_radius=18, border_width=1, border_color="#1E293B")
         left_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
 
         ctk.CTkLabel(left_card, text="🔗 Pair & Receive on PC", font=("Segoe UI", 18, "bold"), text_color="#FFFFFF").pack(pady=(14, 2))
         ctk.CTkLabel(left_card, text="Scan this QR from Mobile once to connect both ways", font=("Segoe UI", 11), text_color="#94A3B8").pack()
 
-        self.qr_label = ctk.CTkLabel(left_card, text="")
-        self.qr_label.pack(pady=12)
+        qr_holder = ctk.CTkFrame(left_card, fg_color="#FFFFFF", corner_radius=12)
+        qr_holder.pack(pady=12)
+        self.qr_canvas = tk.Canvas(qr_holder, width=190, height=190, bg="#FFFFFF", highlightthickness=0)
+        self.qr_canvas.pack(padx=10, pady=10)
         self.refresh_qr()
 
         self.lbl_recv_status = ctk.CTkLabel(left_card, text="Ready • Scan QR from Mobile camera", font=("Segoe UI", 13, "bold"), text_color="#00E5FF")
@@ -161,7 +164,6 @@ class DropHighSpeedPC(ctk.CTk):
             command=lambda: os.startfile(SAVE_DIR),
         ).pack(pady=(4, 14))
 
-        # RIGHT CARD: Send to Paired Mobile (No Webcam Needed!)
         right_card = ctk.CTkFrame(body, fg_color="#11161F", corner_radius=18, border_width=1, border_color="#1E293B")
         right_card.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
 
@@ -208,11 +210,9 @@ class DropHighSpeedPC(ctk.CTk):
         self.lbl_selected_files = ctk.CTkLabel(right_card, text="Selected Files (0):", font=("Segoe UI", 12, "bold"), text_color="#00E5FF")
         self.lbl_selected_files.pack(anchor="w", padx=18, pady=(6, 2))
 
-        # Scrollable Selected Files List (Shows exact filenames, sizes & remove button)
         self.files_scroll = ctk.CTkScrollableFrame(right_card, height=145, fg_color="#0A101D", corner_radius=10)
         self.files_scroll.pack(fill="x", padx=16, pady=(0, 8))
 
-        # Paired Mobile Status & Send Button
         radar_box = ctk.CTkFrame(right_card, fg_color="#0A101D", corner_radius=12)
         radar_box.pack(fill="x", padx=16, pady=6)
 
@@ -282,10 +282,21 @@ class DropHighSpeedPC(ctk.CTk):
     def refresh_qr(self):
         ip = get_local_ip()
         payload = f"DROPHS://{ip}:{TCP_PORT}"
-        qr_img = qrcode.make(payload).resize((185, 185))
-        ctk_img = ctk.CTkImage(light_image=qr_img, dark_image=qr_img, size=(185, 185))
-        self.qr_label.configure(image=ctk_img)
-        self.after(5000, self.refresh_qr)
+        if payload != self.last_qr_payload:
+            self.last_qr_payload = payload
+            qr = qrcode.QRCode(border=1)
+            qr.add_data(payload)
+            qr.make(fit=True)
+            matrix = qr.get_matrix()
+            self.qr_canvas.delete("all")
+            size = len(matrix)
+            scale = 190.0 / size
+            for r in range(size):
+                for c in range(size):
+                    if matrix[r][c]:
+                        x1, y1 = c * scale, r * scale
+                        self.qr_canvas.create_rectangle(x1, y1, x1 + scale, y1 + scale, fill="#000000", outline="")
+        self.after(4000, self.refresh_qr)
 
     def pick_files(self):
         paths = filedialog.askopenfilenames(title="Select Files to Send to Mobile")
@@ -446,7 +457,6 @@ class DropHighSpeedPC(ctk.CTk):
                     continue
                 total_files = struct.unpack(">I", raw_total)[0]
 
-                # If total_files == 0, this is a Two-Way QR Pair Handshake packet!
                 if total_files == 0:
                     mobile_name = read_java_utf(in_stream)
                     if not mobile_name:
