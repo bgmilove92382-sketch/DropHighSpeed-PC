@@ -31,7 +31,6 @@ def ensure_firewall_rules():
         pass
 
 
-
 def get_gateway_ip():
     try:
         out = subprocess.check_output("ipconfig", shell=True, text=True, errors="ignore")
@@ -46,6 +45,7 @@ def get_gateway_ip():
     if ip.startswith("192.168."):
         return ip.rsplit(".", 1)[0] + ".1"
     return None
+
 
 def get_local_ip():
     try:
@@ -101,7 +101,7 @@ def read_java_utf(sock_file):
 class DropHighSpeedPC(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("Drop High Speed — PC Edition v3.2 (Zero-Firewall)")
+        self.title("Drop High Speed — PC Edition v3.3 (Zero-Firewall)")
         self.geometry("880x620")
         self.configure(fg_color="#05080F")
 
@@ -343,6 +343,23 @@ class DropHighSpeedPC(ctk.CTk):
         self.lbl_radar.configure(text=f"✅ Connected Two-Way with: {name}", text_color="#00E5FF")
         self.btn_send_to_mobile.configure(text=f"➤ SEND TO {name.upper()}", state="normal")
 
+    def start_gateway_auto_probe(self):
+        while self.running:
+            try:
+                gw = get_gateway_ip()
+                if gw and gw != get_local_ip():
+                    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    s.settimeout(1.2)
+                    if s.connect_ex((gw, TCP_PORT)) == 0:
+                        s.close()
+                        if self.paired_mobile_ip != gw:
+                            self.register_paired_mobile(gw, "Connected Phone")
+                    else:
+                        s.close()
+            except Exception:
+                pass
+            time.sleep(2.0)
+
     def start_udp_beacon(self):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -382,7 +399,7 @@ class DropHighSpeedPC(ctk.CTk):
             messagebox.showwarning("No Files", "Click '+ Add Files' first!")
             return
         if not self.paired_mobile_ip:
-            messagebox.showwarning("Not Paired", "Scan PC's QR code from your Mobile first!")
+            messagebox.showwarning("Not Paired", "Connect PC to Phone Wi-Fi or scan QR first!")
             return
         files_to_send = list(self.selected_files)
         threading.Thread(target=self.send_worker, args=(self.paired_mobile_ip, files_to_send), daemon=True).start()
